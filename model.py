@@ -315,7 +315,7 @@ if __name__ == "__main__":
     
     IMG_SIZE = (224, 224)
     BATCH_SIZE = 8
-    LEARNING_RATE = 1e-4
+    LEARNING_RATE = 1e-5
     NUM_EPOCHS = 50
     N_FOLDS = 10
     SEED = 42
@@ -479,69 +479,5 @@ if __name__ == "__main__":
                 f.write(f"{m['fold']}\t{m['val_loss']:.4f}\t{m['val_dice']:.4f}\n")
             f.write(f"\n平均验证损失: {avg_total_loss:.4f}\n")
             f.write(f"平均Dice系数: {avg_total_dice:.4f} (标准差: {std_dice:.4f})\n")
-    
-    # ====================== 6. 预测示例（使用最优模型） ======================
-    if len(valid_metrics) > 0:
-        print("\n====================== 开始预测示例 ======================")
-        # 选择Dice最高的模型作为最优模型
-        best_fold = max(valid_metrics, key=lambda x: x["val_dice"])
-        best_model_path = os.path.join(SAVE_ROOT, f"unet_tongue_coat_fold_{best_fold['fold']}.pth")
-        
-        # 加载最优模型
-        best_model = UNet(n_channels=3, n_classes=1, bilinear=True).to(DEVICE)
-        best_model.load_state_dict(torch.load(best_model_path, map_location=DEVICE))
-        best_model.eval()
-        
-        # 选择第一个样本做预测示例
-        sample_filename = full_dataset.file_list[0]
-        sample_raw_path = os.path.join(RAW_DIR, sample_filename)
-        sample_tongue_mask_path = os.path.join(MASK_DIR, sample_filename)
-        
-        # 读取并预处理图片
-        raw_img = cv2.imread(sample_raw_path)
-        tongue_mask = cv2.imread(sample_tongue_mask_path, 0)
-        
-        # 检查图片读取是否成功
-        if raw_img is None:
-            raise ValueError(f"无法读取原始图片: {sample_raw_path}")
-        if tongue_mask is None:
-            raise ValueError(f"无法读取舌体掩码: {sample_tongue_mask_path}")
-        
-        _, tongue_mask_binary = cv2.threshold(tongue_mask, 127, 255, cv2.THRESH_BINARY)
-        masked_img = cv2.bitwise_and(raw_img, raw_img, mask=tongue_mask_binary)
-        
-        # 预测舌苔掩码
-        coat_mask_pred = predict_coating_mask(
-            model=best_model,
-            masked_img=masked_img,
-            img_size=IMG_SIZE,
-            device=DEVICE
-        )
-        
-        # 保存预测结果
-        pred_save_path = os.path.join(PREDICT_OUTPUT_DIR, f"pred_{sample_filename}")
-        cv2.imwrite(pred_save_path, coat_mask_pred)
-        print(f"预测结果已保存至: {pred_save_path}")
-        
-        # 可视化结果
-        plt.figure(figsize=(15, 5))
-        plt.subplot(1, 3, 1)
-        plt.imshow(cv2.cvtColor(raw_img, cv2.COLOR_BGR2RGB))
-        plt.title("原始舌图")
-        plt.axis('off')
-        
-        plt.subplot(1, 3, 2)
-        plt.imshow(cv2.cvtColor(masked_img, cv2.COLOR_BGR2RGB))
-        plt.title("舌体掩码后图片")
-        plt.axis('off')
-        
-        plt.subplot(1, 3, 3)
-        plt.imshow(coat_mask_pred, cmap='gray')
-        plt.title("预测的舌苔掩码")
-        plt.axis('off')
-        
-        plt.tight_layout()
-        plt.savefig(os.path.join(PREDICT_OUTPUT_DIR, "pred_example.png"))
-        plt.show()
-    
+            
     print("\n所有训练和预测完成！")
